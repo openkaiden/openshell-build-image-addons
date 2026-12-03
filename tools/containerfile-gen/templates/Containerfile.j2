@@ -56,6 +56,7 @@ COPY --from=builder /tmp/rootfs/ /
 {% for step in runtime.extraSteps %}
 {{ step }}
 {% endfor %}
+COPY --chmod=0644 {{ containerfile_copy | tojson }}
 {% for name, value in runtime.env | items %}
 ENV {{ name | assignment(value) }}
 {% endfor %}

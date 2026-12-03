@@ -20,7 +20,7 @@ name: pr-check
 on:
   pull_request:
     paths:
-      - 'addons/**/Containerfile*'
+      - 'addons/**/build.yaml'
       - 'addons/**/install.sh'
       - 'addons/**/addon.yaml'
       - 'addons/**/inventory.yaml'
@@ -35,6 +35,10 @@ on:
       - '.github/scripts/image-matrix.sh'
       - '.github/scripts/verify-addon.sh'
       - 'catalog/images.yaml'
+      - 'catalog/tools.yaml'
+      - 'schemas/addon.schema.json'
+      - 'schemas/build.schema.json'
+      - 'tools/containerfile-gen/**'
       - '.containerignore'
       - '.dockerignore'
 

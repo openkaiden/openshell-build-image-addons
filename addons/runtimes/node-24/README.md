@@ -19,12 +19,12 @@ SPDX-License-Identifier: Apache-2.0
 
 # Node.js 24 addon
 
-[Containerfile.glibc](Containerfile.glibc) and
-[Containerfile.musl](Containerfile.musl) package Node.js 24.22.3 from digest-pinned
-official Node images. The payload includes `node`, `nodejs`, npm, npx, Corepack,
+The addon packages Node.js 24.22.3 for glibc and musl from digest-pinned official
+Node images. The payload includes `node`, `nodejs`, npm, npx, Corepack,
 headers for native modules, documentation, and the Node license with its bundled
 dependency notices. The upstream image's Yarn installation and container
 entrypoint are omitted.
+[Build recipe](build.yaml)
 
 The workflows publish the addon as
 `ghcr.io/openkaiden/openshell-build-image-addons-node-24:next`, with `linux/amd64` and
@@ -65,10 +65,11 @@ loaded successfully on all four variants. UBI's package manager also worked afte
 copying the addon. Both glibc architectures passed a separate check with the base
 image's C++ runtime libraries removed, confirming use of the private fallbacks.
 
-To update Node 24, update the version comments and source image digests in both
-Containerfiles together. Also update the license URL and its SHA-256 checksum in
-both files. The source images already contain matching package-manager versions;
-there are no separate version build arguments.
+To update Node 24, set `metadata.version` in `addon.yaml`, update both Node
+image digests and version comments in `catalog/images.yaml`, and update the
+license SHA-256 checksum in `build.yaml`. The license URL uses the version
+from `addon.yaml`. The source images already contain matching package-manager
+versions.
 
 See [image builds](../../../.github/IMAGE-BUILDS.md) for the build and publishing
 workflows.

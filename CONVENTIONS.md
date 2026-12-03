@@ -19,19 +19,19 @@ SPDX-License-Identifier: Apache-2.0
 
 # Addon build conventions
 
-Generate Containerfiles with the Rust CLI from the repository root.
+CI generates Containerfiles from the build recipes. To generate them locally,
+run the Rust CLI from the repository root.
 
 ```sh
 cargo run --locked --manifest-path tools/containerfile-gen/Cargo.toml -- \
   --output-dir .
-git diff -- 'addons/*/*/Containerfile*'
 ```
 
 The CLI writes addon-relative paths under the output directory. Use
 `--addon agents/codex` to render one addon's variants, or `--repo-root <path>`
-to point the CLI at a checkout from another directory. Review the generated
-diff and check in the Containerfiles for CI. Use the repository root as the
-build context.
+to point the CLI at a checkout from another directory. Generated Containerfiles
+are ignored by Git. Use `--output-dir .` for a local build and use the repository
+root as the build context so the generated file can be copied into the image.
 
 Each `addons/<category>/<addon>/build.yaml` defines the addon's build recipe.
 The sibling `addon.yaml` provides catalog metadata. These conventions specify
@@ -75,8 +75,10 @@ FROM scratch
 COPY --from=builder /tmp/rootfs/ /
 ```
 
-It then emits `runtime.extraSteps` followed by `runtime.env`. The builder's
-UID and environment are scoped to the builder stage.
+It then emits `runtime.extraSteps`, copies the generated Containerfile to
+`/usr/local/share/openshell-build-image-addons/<addon>/Containerfile`, and
+emits `runtime.env`. Each image contains the exact file used to build its
+variant. The builder's UID and environment are scoped to the builder stage.
 
 ## Catalog metadata
 
@@ -104,9 +106,9 @@ labels at the end of the final stage for every architecture and libc variant.
 | `category` | `<category>` directory | `ai.openkaiden.addon.category` |
 
 When changing an addon's release, update `metadata.version` and the associated
-artifact checksums, then regenerate the Containerfiles. For Node 24, also
-update the builder image digests. The installer checks the Node version in
-the builder image, and the builder fetches the license for that release.
+artifact checksums. For Node 24, also update the builder image digests. The
+installer checks the Node version in the builder image, and the builder fetches
+the license for that release.
 
 The catalog constructs the `image` field from the registry repository
 followed by `@` and the digest of the whole published index.

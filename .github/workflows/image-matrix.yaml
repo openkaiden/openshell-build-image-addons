@@ -48,7 +48,7 @@ jobs:
           persist-credentials: false
           fetch-depth: ${{ inputs.changed-only && '0' || '1' }}
 
-      - name: Discover Containerfiles
+      - name: Discover addon build recipes
         id: matrix
         shell: bash
         run: bash .github/scripts/image-matrix.sh discover

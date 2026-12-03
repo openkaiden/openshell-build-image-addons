@@ -2322,6 +2322,7 @@ common:
   /usr/local/share/doc/node/lldb_commands.py: null
   /usr/local/share/licenses/node/LICENSE: null
   /usr/local/share/man/man1/node.1: null
+  /usr/local/share/openshell-build-image-addons/node-24/Containerfile: null
 variants:
   amd64-glibc:
     /usr/local/include/node/openssl/archs/linux-x86_64/asm/crypto/buildinf.h: null

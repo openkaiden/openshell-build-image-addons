@@ -55,11 +55,12 @@ commit_paths() {
   HEAD_SHA=$(git rev-parse HEAD)
 }
 
-@test "discover reports plain and libc-specific Containerfiles" {
+@test "discover reports Containerfiles from build recipes before generation" {
   mkdir -p addons/agents/{claude,codex} addons/devtools/{git,skipped}
-  touch addons/agents/claude/Containerfile.{glibc,musl} \
-    addons/agents/codex/Containerfile.glibc addons/devtools/git/Containerfile \
-    addons/devtools/skipped/Containerfile.unsupported
+  printf '%s\n' 'variants: {glibc: {}, musl: {}}' > addons/agents/claude/build.yaml
+  printf '%s\n' 'variants: {glibc: {}}' > addons/agents/codex/build.yaml
+  printf '%s\n' 'from: alpine3' > addons/devtools/git/build.yaml
+  touch addons/devtools/skipped/Containerfile
 
   LIBC_VARIANTS='musl glibc' run -0 bash "$matrix" discover
 
@@ -93,19 +94,20 @@ EOF
   read_images -S . | diff -u "$BATS_TEST_TMPDIR/expected.json" -
 }
 
-@test "discover rejects a plain Containerfile alongside a libc variant" {
+@test "discover skips recipes whose libc variants are disabled" {
   mkdir -p addons/agents/claude
-  touch addons/agents/claude/Containerfile{,.musl}
+  printf '%s\n' 'variants: {musl: {}}' > addons/agents/claude/build.yaml
 
-  run -1 bash "$matrix" discover
+  LIBC_VARIANTS=glibc run -1 bash "$matrix" discover
 
-  [[ $output == *'addons/agents/claude mixes a plain Containerfile with libc variants'* ]]
+  [[ $output == *'Skipping addons/agents/claude: no enabled libc variants'* ]]
   [[ ! -s $GITHUB_OUTPUT ]]
 }
 
 @test "discover rejects duplicate addon names across categories" {
   mkdir -p addons/{agents,devtools}/cli
-  touch addons/{agents,devtools}/cli/Containerfile
+  printf '%s\n' 'from: alpine3' > addons/agents/cli/build.yaml
+  cp addons/agents/cli/build.yaml addons/devtools/cli/build.yaml
 
   run -1 bash "$matrix" discover
 
@@ -113,20 +115,20 @@ EOF
   [[ ! -s $GITHUB_OUTPUT ]]
 }
 
-@test "discover fails when there are no supported Containerfiles" {
+@test "discover fails when there are no build recipes" {
   mkdir -p addons/devtools/skipped
-  touch addons/devtools/skipped/Containerfile.unsupported
+  touch addons/devtools/skipped/Containerfile
 
   run -1 bash "$matrix" discover
 
-  [[ $output == *'No supported image Containerfiles found'* ]]
+  [[ $output == *'No supported addon build recipes found'* ]]
   [[ ! -s $GITHUB_OUTPUT ]]
 }
 
 @test "select uses the merge base for pull requests and both endpoints for pushes" {
   local pull_head
   prepare_selection
-  commit_paths addons/agents/codex/test.sh
+  commit_paths addons/agents/codex/build.yaml
   pull_head=$HEAD_SHA
   git checkout -q --detach "$BASE_SHA"
   commit_paths addons/devtools/git/test.sh
@@ -159,13 +161,18 @@ EOF
   [[ $(< "$GITHUB_OUTPUT") == "images=$IMAGES_JSON" ]]
 }
 
-@test "select treats a change to the image catalog as a shared change" {
+@test "select treats catalogs, generator files, and recipe schemas as shared inputs" {
+  local path
   prepare_selection
-  commit_paths catalog/images.yaml
-
-  run -0 bash "$matrix" select
-
-  [[ $(< "$GITHUB_OUTPUT") == "images=$IMAGES_JSON" ]]
+  for path in catalog/{images,tools}.yaml tools/containerfile-gen/templates/Containerfile.j2 \
+    schemas/{addon,build}.schema.json
+  do
+    BASE_SHA=$HEAD_SHA
+    commit_paths "$path"
+    : > "$GITHUB_OUTPUT"
+    run -0 bash "$matrix" select
+    [[ $(< "$GITHUB_OUTPUT") == "images=$IMAGES_JSON" ]]
+  done
 }
 
 @test "select returns an empty matrix for unrelated changes" {

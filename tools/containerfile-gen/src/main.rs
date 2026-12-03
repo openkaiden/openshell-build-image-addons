@@ -21,6 +21,7 @@ const IMAGE_CATALOG_PATH: &str = "catalog/images.yaml";
 const TOOL_CATALOG_PATH: &str = "catalog/tools.yaml";
 
 const CONTAINERFILE_NAME: &str = "Containerfile";
+const BUILD_INFO_DIR: &str = "/usr/local/share/openshell-build-image-addons";
 const TEMPLATE: &str = include_str!("../templates/Containerfile.j2");
 const INSTALLER_PATH: &str = "/tmp/install.sh";
 const ADDON_VERSION: &str = "ADDON_VERSION";
@@ -122,6 +123,12 @@ struct Installer<'a> {
     command: Vec<&'a str>,
 }
 
+struct BuildPaths<'a> {
+    recipe: &'a str,
+    installer: Option<&'a str>,
+    containerfile_copy: [&'a str; 2],
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let files = generate(&cli.repo_root, cli.addon.as_deref())?;
@@ -199,16 +206,23 @@ fn generate(root: &Path, selected: Option<&str>) -> Result<BTreeMap<PathBuf, Str
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
                 Err(error) => return Err(error).with_context(|| format!("inspect {install_path}")),
             };
+            let embedded_path = format!("{BUILD_INFO_DIR}/{directory}/{CONTAINERFILE_NAME}");
             for (filename, variant) in variants {
                 let relative_path = Path::new(&path).join(filename);
+                let source = relative_path
+                    .to_str()
+                    .context("invalid Containerfile path")?;
                 let content = render_variant(
                     &template,
                     &recipe,
                     variant,
                     &catalogs,
                     &labels,
-                    &recipe_path,
-                    installer_source,
+                    BuildPaths {
+                        recipe: &recipe_path,
+                        installer: installer_source,
+                        containerfile_copy: [source, &embedded_path],
+                    },
                 )
                 .with_context(|| {
                     format!("render {} from {recipe_path}", relative_path.display())
@@ -243,8 +257,7 @@ fn render_variant(
     variant: &Builder,
     catalogs: &Catalogs,
     labels: &[(&str, &str)],
-    recipe_path: &str,
-    installer_source: Option<&str>,
+    paths: BuildPaths<'_>,
 ) -> Result<String> {
     let common = &recipe.builder;
     let from = variant
@@ -288,7 +301,7 @@ fn render_variant(
         !install_args.iter().any(|arg| arg.contains('\0')),
         "install_args cannot contain NUL"
     );
-    let installer = match installer_source {
+    let installer = match paths.installer {
         Some(source) => Some(Installer {
             copy: [source, INSTALLER_PATH],
             command: std::iter::once(INSTALLER_PATH)
@@ -299,7 +312,8 @@ fn render_variant(
         None => bail!("install_args requires {INSTALLER_FILE}"),
     };
     Ok(template.render(context! {
-        recipe_path,
+        recipe_path => paths.recipe,
+        containerfile_copy => paths.containerfile_copy,
         image,
         packages => packages.unwrap_or_default(),
         tools => selected_tools,
@@ -434,8 +448,14 @@ runtime:
             &recipe.variants["glibc"],
             &catalogs,
             &[(OCI_TITLE_LABEL, "Example")],
-            &recipe_path,
-            Some(&installer_source),
+            BuildPaths {
+                recipe: &recipe_path,
+                installer: Some(&installer_source),
+                containerfile_copy: [
+                    "addons/devtools/example/Containerfile.glibc",
+                    "/usr/local/share/openshell-build-image-addons/example/Containerfile",
+                ],
+            },
         )?;
         let instructions: Vec<_> = output
             .lines()
@@ -458,6 +478,7 @@ runtime:
                 "FROM scratch",
                 "COPY --from=builder /tmp/rootfs/ /",
                 "RUN runtime-step",
+                r#"COPY --chmod=0644 ["addons/devtools/example/Containerfile.glibc","/usr/local/share/openshell-build-image-addons/example/Containerfile"]"#,
                 "ENV PATH=\"/usr/local/bin\"",
                 "LABEL org.opencontainers.image.title=\"Example\"",
             ]

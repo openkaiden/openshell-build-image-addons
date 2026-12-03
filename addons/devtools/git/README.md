@@ -19,12 +19,13 @@ SPDX-License-Identifier: Apache-2.0
 
 # Git addon
 
-[Containerfile](Containerfile) builds Git from source on Alpine and packages
+The addon builds Git from source on Alpine and packages
 statically linked musl binaries, including the HTTP/HTTPS helpers, Git templates,
 and a CA certificate bundle. The same image works with glibc and musl bases.
 The workflows publish it as `ghcr.io/openkaiden/openshell-build-image-addons-git:next`.
 The build uses Alpine's default `x86-64` and `armv8-a` CPU baselines without
 `-march=native`. A minimum supported Linux kernel has not yet been established.
+[Build recipe](build.yaml)
 
 Copy the addon files into your base image and carry over its environment:
 
