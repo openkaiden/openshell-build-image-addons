@@ -229,6 +229,7 @@ common:
   /usr/local/share/git/ca-certificates.crt: null
   /usr/local/share/licenses/curl/COPYING: null
   /usr/local/share/licenses/git/COPYING: null
+  /usr/local/share/openshell-build-image-addons/git/Containerfile: null
 variants:
   amd64: {}
   arm64: {}

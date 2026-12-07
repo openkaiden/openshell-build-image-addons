@@ -20,18 +20,18 @@ SPDX-License-Identifier: Apache-2.0
 # Image builds
 
 Pull requests build one OCI image index per addon, with `linux/amd64` and
-`linux/arm64` images. Addons with libc-specific files have a separate pair of
+`linux/arm64` images. Recipes with libc variants have a separate pair of
 images for each configured libc. Addons that work with either libc have just one
 pair, without libc annotations.
 
-A change to an addon's Containerfile, installer, `addon.yaml`, `inventory.yaml`,
+A change to an addon's `build.yaml`, installer, `addon.yaml`, `inventory.yaml`,
 or `test.sh` selects that addon. Changes to `scripts/install-bun.sh`
 or `scripts/build-acp.sh` select Claude and Codex. Changes to
-`catalog/images.yaml`, shared build or verification tooling, build
-workflows, or context ignore files select all addons. Each selected addon
-builds its complete index, including all supported architectures and libc
-variants. When adding a dependency, update the PR trigger paths and the
-shared path selection.
+the shared catalogs, generator, generator schemas, verification tooling, build
+workflows, or context ignore files select all addons. CI generates Containerfiles
+for each selected addon and builds its complete index, including all supported
+architectures and libc variants. When adding a dependency, update the PR trigger
+paths and the shared path selection.
 [PR trigger paths](workflows/pr-check.yaml) · [Image selection](scripts/image-matrix.sh)
 
 ## Verify an addon
@@ -74,6 +74,8 @@ diff before committing.
   export BUILD_CONTEXT=.
   export VARIANTS_JSON='[{"containerfile":"addons/devtools/github-cli/Containerfile"}]'
 
+  cargo run --locked --manifest-path tools/containerfile-gen/Cargo.toml -- \
+    --output-dir "$BUILD_CONTEXT" --addon devtools/github-cli
   .github/scripts/build-addon-index.sh
   bash .github/scripts/verify-addon.sh inventory "${IMAGE_NAME}:next" > "$work/inventory.yaml"
   mv "$work/inventory.yaml" addons/devtools/github-cli/inventory.yaml
@@ -116,12 +118,13 @@ env:
   LIBC_VARIANTS: glibc musl
 ```
 
-Remove an entry to disable it, or add an entry to discover another variant.
+Remove an entry to disable it, or add an entry to enable a variant supported
+by the build schema.
 When adding a libc variant, select a base with a matching `libc` from
 `catalog/images.yaml` in the verification step. Regenerate `inventory.yaml`
 for each addon whose variants change.
-For each configured libc, discovery looks for
-`addons/<category>/<addon>/Containerfile.<libc>`.
+Discovery reads the `variants` keys in each `build.yaml`. CI builds a generated
+`addons/<category>/<addon>/Containerfile.<libc>` for every enabled key.
 The default configuration builds these descriptors for a libc-specific addon:
 
 | Platform | Libc annotation | Containerfile |
@@ -139,12 +142,10 @@ build. It should copy the selected image's `ENV` settings into the final image
 as well as its files, and fail if the index has libc annotations but no matching
 entry.
 
-For an addon that works with either libc, provide a plain
-`addons/<category>/<addon>/Containerfile` instead. Discovery builds it once per
-architecture, and the index entries omit the libc annotation. For example,
-`addons/devtools/github-cli/Containerfile` packages the statically linked `gh`
-binary in this format. Do not combine a plain Containerfile with libc-specific
-Containerfiles in the same addon directory.
+For an addon that works with either libc, omit `variants` from `build.yaml`.
+CI generates a plain `addons/<category>/<addon>/Containerfile` and builds it once
+per architecture. The index entries omit the libc annotation. The GitHub CLI
+addon packages the statically linked `gh` binary this way.
 
 For addon indexes without libc annotations, consumers select by platform and copy
 all files from the selected image root. This also supports images intended for a
@@ -153,23 +154,21 @@ single libc.
 The build context is the repository root, so each Containerfile can copy shared
 helpers from `scripts/` and its own installer from
 `addons/<category>/<addon>/`. For a new addon, place its `build.yaml`,
-`addon.yaml`, and installer under a category. Generate the Containerfiles and
-check them in. Add `test.sh` and check in the generated `inventory.yaml` beside
-it.
+`addon.yaml`, and installer under a category. Add `test.sh` and check in the
+generated `inventory.yaml` beside it. Each addon image stores the generated
+Containerfile used for its build at
+`/usr/local/share/openshell-build-image-addons/<addon>/Containerfile`.
 [Generate Containerfiles](../CONVENTIONS.md) · [Catalog metadata](../README.md#addon-catalog-metadata) · [Inventory generation](#verify-an-addon)
 
-The presence of `Containerfile.<libc>` declares support for that libc. Variants
-without a Containerfile are skipped with a notice. Each addon builds
-independently, so one failed build does not cancel the others.
+Each addon builds independently, so one failed build does not cancel the others.
 
 To update an addon release, edit `metadata.version` in the addon's
 `addon.yaml` and update the associated artifact checksums in the recipe or
-installer. Regenerate its Containerfiles.
+installer.
 
 Bun's release tag and installer URL live in `scripts/install-bun.sh`.
 Each ACP adapter's release tag and expected commit SHA live in
 `scripts/build-acp.sh`, which also constructs its repository URL.
 Claude and Codex select their adapter by name after the agent installer runs.
 For addons sourced from existing images, update the builder image digests in
-`catalog/images.yaml` and the addon's `metadata.version`, then regenerate its
-Containerfiles.
+`catalog/images.yaml` and the addon's `metadata.version`.

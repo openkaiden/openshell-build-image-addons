@@ -489,6 +489,7 @@ common:
   /usr/local/lib/pnpm/dist/node_modules/yallist/package.json: null
   /usr/local/lib/pnpm/pnpm: null
   /usr/local/share/licenses/pnpm/LICENSE: null
+  /usr/local/share/openshell-build-image-addons/pnpm/Containerfile: null
 variants:
   amd64-glibc: {}
   amd64-musl: {}

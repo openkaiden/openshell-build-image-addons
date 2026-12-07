@@ -19,12 +19,12 @@ SPDX-License-Identifier: Apache-2.0
 
 # pnpm addon
 
-[Containerfile.glibc](Containerfile.glibc) and
-[Containerfile.musl](Containerfile.musl) package pnpm 12.21.0 from upstream native
-release archives, verified with pinned SHA-256 checksums. The payload includes
+The addon packages pnpm 12.21.0 for glibc and musl from upstream native release
+archives, verified with pinned SHA-256 checksums. The payload includes
 `pnpm`, a `pnpx` launcher for `pnpm dlx`, the bundled node-gyp support files and
 their supplied licenses, and pnpm's license. The binary and its support files
 stay together in `/usr/local/lib/pnpm`, with commands in `/usr/local/bin`.
+[Build recipe](build.yaml)
 
 The workflows publish the addon as
 `ghcr.io/openkaiden/openshell-build-image-addons-pnpm:next`, with `linux/amd64` and
@@ -73,8 +73,8 @@ Node.js 24 addon on all four variants.
 
 To update pnpm, set `metadata.version` in `addon.yaml` and update all four
 archive checksums in `install.sh`. Update the license checksum if its text
-changes, then regenerate the Containerfiles. Both downloads must pass
-checksum verification before extraction and packaging.
+changes. Both downloads must pass checksum verification before extraction and
+packaging.
 [Addon metadata](addon.yaml) · [Installer](install.sh)
 
 See [image builds](../../../.github/IMAGE-BUILDS.md) for the build and publishing

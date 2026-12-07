@@ -1,6 +1,7 @@
 common:
   /usr/local/bin/claude: null
   /usr/local/bin/claude-agent-acp: null
+  /usr/local/share/openshell-build-image-addons/claude/Containerfile: null
 variants:
   amd64-glibc: {}
   amd64-musl:

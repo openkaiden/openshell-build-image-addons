@@ -19,39 +19,24 @@
 set -euo pipefail
 
 discover_images() {
-  local addon_dir addon containerfile libc variants images='[]'
+  local recipe addon_dir addon variants images='[]'
   local -a libc_variants
   read -r -a libc_variants <<< "$LIBC_VARIANTS"
-  for addon_dir in addons/*/*/; do
-    [[ -d "$addon_dir" ]] || continue
-    addon_dir="${addon_dir%/}"
+  for recipe in addons/*/*/build.yaml; do
+    [[ -f "$recipe" ]] || continue
+    addon_dir="${recipe%/*}"
     addon="${addon_dir##*/}"
-    variants='[]'
-    if [[ -f "${addon_dir}/Containerfile" ]]; then
-      for containerfile in "${addon_dir}"/Containerfile.*; do
-        if [[ -f "$containerfile" ]]; then
-          echo "::error::${addon_dir} mixes a plain Containerfile with libc variants"
-          exit 1
-        fi
-      done
-      variants=$(jq -cn --arg containerfile "${addon_dir}/Containerfile" \
-        '[{containerfile: $containerfile}]')
-    else
-      for libc in "${libc_variants[@]}"; do
-        containerfile="${addon_dir}/Containerfile.${libc}"
-        if [[ ! -f "$containerfile" ]]; then
-          echo "::notice::Skipping ${addon_dir}/${libc}: no Containerfile"
-          continue
-        fi
-        variants=$(jq -c \
-          --arg libc "$libc" \
-          --arg containerfile "$containerfile" \
-          '. + [{libc: $libc, containerfile: $containerfile}]' \
-          <<< "$variants")
-      done
-    fi
+    variants=$(yq -o=json '.' "$recipe" |
+      jq -c --arg containerfile "${addon_dir}/Containerfile" --args '
+        if has("variants") then
+          [$ARGS.positional[] as $libc | select(.variants | has($libc)) |
+            {libc: $libc, containerfile: ($containerfile + "." + $libc)}]
+        else
+          [{containerfile: $containerfile}]
+        end
+      ' "${libc_variants[@]}")
     if [[ "$variants" == '[]' ]]; then
-      echo "::notice::Skipping ${addon_dir}: no supported Containerfiles"
+      echo "::notice::Skipping ${addon_dir}: no enabled libc variants"
       continue
     fi
     if jq -e --arg suffix "$addon" 'any(.[]; .suffix == $suffix)' \
@@ -69,7 +54,7 @@ discover_images() {
   done
 
   if [[ "$images" == '[]' ]]; then
-    echo "::error::No supported image Containerfiles found"
+    echo "::error::No supported addon build recipes found"
     exit 1
   fi
   echo "images=$images" >> "$GITHUB_OUTPUT"
@@ -91,7 +76,7 @@ select_images() {
     addons=$(
       while IFS= read -r path; do
         case "$path" in
-          addons/*/*/Containerfile*|addons/*/*/install.sh|\
+          addons/*/*/build.yaml|addons/*/*/install.sh|\
           addons/*/*/addon.yaml|addons/*/*/inventory.yaml|addons/*/*/test.sh)
             addon="${path#addons/*/}"
             echo "${addon%%/*}"
@@ -103,7 +88,8 @@ select_images() {
           .github/workflows/image-matrix.yaml|\
           .github/workflows/oci-image.yaml|.github/scripts/build-addon-index.sh|\
           .github/scripts/verify-addon.sh|.github/scripts/image-matrix.sh|\
-          catalog/images.yaml|\
+          catalog/images.yaml|catalog/tools.yaml|schemas/addon.schema.json|\
+          schemas/build.schema.json|tools/containerfile-gen/*|\
           .containerignore|.dockerignore)
             echo '*'
             ;;

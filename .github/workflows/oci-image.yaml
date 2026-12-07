@@ -27,7 +27,7 @@ on:
       variants:
         type: string
         required: true
-        description: JSON array of Containerfile paths with optional libc names
+        description: JSON array of generated Containerfile paths with optional libc names
       context:
         type: string
         required: true
@@ -35,7 +35,7 @@ on:
       addon-directory:
         type: string
         required: true
-        description: Directory with the addon's inventory and test script
+        description: Directory with the addon's build recipe, inventory, and test script
       builder:
         type: string
         required: true
@@ -73,6 +73,15 @@ jobs:
       - name: Install Buildah and architecture emulation
         run: |
           sudo apt-get install -y buildah qemu-user-binfmt
+
+      - name: Generate addon Containerfiles
+        env:
+          ADDON_DIR: ${{ inputs.addon-directory }}
+          BUILD_CONTEXT: ${{ inputs.context }}
+          CARGO_TARGET_DIR: ${{ runner.temp }}/containerfile-gen
+        run: |
+          cargo run --locked --manifest-path tools/containerfile-gen/Cargo.toml -- \
+            --output-dir "$BUILD_CONTEXT" --addon "${ADDON_DIR#addons/}"
 
       - name: Build OCI index
         id: build-image

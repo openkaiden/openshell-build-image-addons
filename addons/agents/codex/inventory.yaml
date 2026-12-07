@@ -46,6 +46,7 @@ common:
   /usr/local/lib/codex/codex-resources/voice/runtime.json: null
   /usr/local/lib/codex/codex-resources/voice/sources.json: null
   /usr/local/lib/codex/codex-resources/zsh/bin/zsh: null
+  /usr/local/share/openshell-build-image-addons/codex/Containerfile: null
 variants:
   amd64-glibc: {}
   amd64-musl:

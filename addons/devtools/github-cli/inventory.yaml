@@ -1,6 +1,7 @@
 common:
   /usr/local/bin/gh: null
   /usr/local/share/licenses/github-cli/LICENSE: null
+  /usr/local/share/openshell-build-image-addons/github-cli/Containerfile: null
 variants:
   amd64: {}
   arm64: {}
