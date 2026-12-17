@@ -19,10 +19,13 @@ apiVersion: v1
 variants:
   glibc:
     from: hummingbird-core-runtime
-    packages: [git, unzip]
+    # util-linux-core provides the flock the launcher copies into the image.
+    packages: [git, unzip, util-linux-core]
   musl:
     from: alpine3
-    packages: [bash, ca-certificates, curl, git, libgcc, libstdc++, ripgrep, unzip]
+    # util-linux replaces BusyBox's flock applet with the real binary the
+    # launcher copies.
+    packages: [bash, ca-certificates, curl, git, libgcc, libstdc++, ripgrep, unzip, util-linux]
     extraSteps:
       - |-
         RUN set -eux; \
@@ -37,8 +40,39 @@ tools: [bun]
 extraSteps:
   - COPY scripts/build-acp.sh /tmp/build-acp.sh
   - RUN HOME=/tmp bash /tmp/build-acp.sh
+  # The adapter reads CLAUDE_CODE_EXECUTABLE, which not every sandbox driver
+  # passes from the image environment; wrap it so ACP sessions work anyway. The
+  # real adapter moves to /usr/local/libexec and keeps the network policy path
+  # /usr/local/bin/claude for the CLI it spawns.
+  - COPY addons/agents/claude/claude-agent-acp.sh /tmp/claude-agent-acp.sh
+  - |-
+    RUN set -eux; \
+        install -d -m 0755 /tmp/rootfs/usr/local/libexec; \
+        mv /tmp/rootfs/usr/local/bin/claude-agent-acp /tmp/rootfs/usr/local/libexec/claude-agent-acp; \
+        install -D -m 0755 /tmp/claude-agent-acp.sh /tmp/rootfs/usr/local/bin/claude-agent-acp
+  # The launcher pre-approves the OpenShell-managed API key in Claude Code's
+  # global config, so the CLI does not stop at its approval prompt and still
+  # sends the key as x-api-key only. It must not use apiKeyHelper, whose value
+  # reaches both the x-api-key and Authorization headers, because OpenShell denies
+  # the extra Authorization copy as credential_placement_mismatch (kaiden#3415).
+  #
+  # It lives in /usr/local/sbin, which precedes /usr/local/bin in PATH, and execs
+  # the native binary at /usr/local/bin/claude. That path is what OpenShell
+  # network policies match, so the real CLI keeps its name and location.
+  - COPY addons/agents/claude/claude-launcher.sh /tmp/claude-launcher.sh
+  - RUN install -D -m 0755 /tmp/claude-launcher.sh /tmp/rootfs/usr/local/sbin/claude
+  # openshell-build-image appends an addon's PATH to the base image's, so the
+  # launcher only comes first when the base lists /usr/local/sbin first. Login
+  # shells source this snippet after /etc/profile sets PATH, which restores the
+  # launcher directory on bases that drop it, such as Debian for non-root users.
+  - COPY addons/agents/claude/zz-claude-launcher-env.sh /tmp/zz-claude-launcher-env.sh
+  - RUN install -D -m 0644 /tmp/zz-claude-launcher-env.sh /tmp/rootfs/etc/profile.d/zz-claude-launcher-env.sh
 
 runtime:
   env:
-    PATH: /usr/local/bin
-    CLAUDE_CODE_EXECUTABLE: /usr/local/bin/claude
+    # /usr/local/sbin first, so a bare `claude` reaches the launcher.
+    PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    # claude-agent-acp is a compiled binary: it cannot resolve the Claude CLI from
+    # its own package, so it reads CLAUDE_CODE_EXECUTABLE. Point it at the launcher
+    # so ACP sessions get the same pre-approved key.
+    CLAUDE_CODE_EXECUTABLE: /usr/local/sbin/claude
